@@ -42,6 +42,15 @@ pio test -e native     # library tests, including the bridge against a simulated
   pin; leave it open.
 - **Cable**: USB-C to USB-B ("printer cable"); the inverter's port is USB-B.
 - **LED**: the on-board WS2812 on GPIO48 shows the inverter's state (see `platformio.ini`).
+- **Inverter setting**: set the LCD menu "Set Protocol" to **"Monitor Device"** (the other
+  option is "WebServer", the factory setting that feeds the HF-A11). From the first-level
+  "Set Time" screen, short-press the key once to reach "Set Protocol", hold it for 2 s to
+  open the submenu, short-press to pick "Monitor Device" and wait 25 s: the inverter stores
+  the choice and the display returns to the main menu. (SS/DS user manual, 4.2 "User
+  interface and use of the display", "Set protocol"; the manual calls it a service
+  setting.) With "WebServer" the inverter dropped the USB registration every ~30.5 min
+  and went deaf for 20–40 s each time (see [docs/protocol.md](docs/protocol.md), "Dropped
+  registration"); after the change on 2026-12-02 the drops stopped.
 
 The inverter's USB port is a HID device `0084:0041`: full speed, one interface, a single
 interrupt IN endpoint `0x81` (32-byte packets) and no OUT endpoint, so frames go out as
