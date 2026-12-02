@@ -7,10 +7,18 @@
 #include "esphome/core/hal.h"
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
+#include "hal/wdt_hal.h"
+#include "soc/rtc.h"
 
 namespace esphome::goodwe {
 
 static const char* const TAG = "goodwe";
+
+// Chip resets in a row without an inverter enumerating. RTC memory survives a reset, not a
+// power-on; the magic tells the two apart.
+RTC_NOINIT_ATTR static uint32_t no_device_resets;
+RTC_NOINIT_ATTR static uint32_t no_device_magic;
+static constexpr uint32_t kNoDeviceMagic = 0x474f4f44;
 
 static constexpr SensorId kLive[] = {
     SensorId::PV1_VOLTAGE, SensorId::PV2_VOLTAGE, SensorId::PV1_CURRENT, SensorId::PV2_CURRENT,
@@ -19,6 +27,10 @@ static constexpr SensorId kLive[] = {
 };
 
 void GoodWe::setup() {
+    if (no_device_magic != kNoDeviceMagic) {
+        no_device_magic = kNoDeviceMagic;
+        no_device_resets = 0;
+    }
     if (!usb_.begin(0x0084, 0x0041)) {
         ESP_LOGE(TAG, "USB host install failed");
         mark_failed();
@@ -45,6 +57,7 @@ void GoodWe::open_port() {
     cb.on_details = [this](const aa55::IdInfo* id, const aa55::Settings* st) { on_details(id, st); };
     cb.on_execute = [this](uint8_t func, bool ack) { on_execute(func, ack); };
     master_.reset(new aa55::Master(cb, address_, poll_ms_));
+    no_device_resets = 0;
     ESP_LOGI(TAG, "Inverter port open");
 }
 
@@ -70,13 +83,23 @@ void GoodWe::loop() {
     publish_registered(master_ && master_->state() == aa55::Master::State::kRunning);
     uint32_t now = millis();
     if (live_ && now - last_info_ > kStaleMs) expire();
+
+    if (usb_.connected()) {
+        unconnected_since_ = 0;
+    } else {
+        if (!unconnected_since_) unconnected_since_ = now | 1;
+        uint32_t wait = no_device_resets < uint32_t(kNoDeviceResetTries) ? kNoDeviceResetMs
+                                                                         : kNoDeviceRetryMs;
+        if (now - unconnected_since_ > wait && now > kMinUptimeMs) {
+            no_device_resets++;
+            chip_reset("No inverter on USB");
+        }
+    }
     if (!master_) return;
 
     if (write_failing_since_ && now - write_failing_since_ > kWriteFailRebootMs &&
-        now > kMinUptimeMs) {
-        ESP_LOGE(TAG, "USB writes failing for 60 s, rebooting");
-        App.safe_reboot();
-    }
+        now > kMinUptimeMs)
+        chip_reset("USB writes failing for 60 s");
 
     uint8_t buf[64];
     size_t n;
@@ -174,6 +197,24 @@ void GoodWe::on_execute(uint8_t func, bool ack) {
     if (power_limit_watts_number_)
         power_limit_watts_number_->publish_state(limit_.applied() * rated_power_ / 100);
 #endif
+}
+
+// esp_restart() is a software system reset: the RTC domain, and with it the USB PHY
+// configuration, keeps its state. After one such reset on 2026-11-26 the inverter never
+// enumerated again for six days; the EN button fixed it at once. So reset the way the EN
+// button does: let the RTC watchdog reset the RTC domain together with the system.
+void GoodWe::chip_reset(const char* why) {
+    ESP_LOGE(TAG, "%s, resetting the chip", why);
+    App.run_safe_shutdown_hooks();
+    wdt_hal_context_t wdt;
+    wdt_hal_init(&wdt, WDT_RWDT, 0, false);
+    uint32_t ticks = rtc_clk_slow_freq_get_hz() / 100;  // 10 ms
+    wdt_hal_write_protect_disable(&wdt);
+    wdt_hal_config_stage(&wdt, WDT_STAGE0, ticks, WDT_STAGE_ACTION_RESET_RTC);
+    wdt_hal_enable(&wdt);
+    wdt_hal_write_protect_enable(&wdt);
+    for (;;) {
+    }
 }
 
 void GoodWe::expire() {

@@ -14,6 +14,10 @@ and the A11 resumes: that is the rollback.
 
 - **ESP firmware** (`src/usb`, env `s3-usb`): running on the inverter since 2026-11-08.
   Registration, polling, HA discovery and the power limit verified on the real inverter.
+- **ESPHome component** (`components/goodwe`, `esphome/goodwe.yaml`): the firmware in use.
+  Since 2026-12-02 it resets the chip through the RTC watchdog (like the EN button) when USB
+  writes keep failing or no inverter enumerates for 10 min: a plain software reset once left
+  the inverter unenumerated for six days.
 - **Linux**: [`tools/host`](tools/host/README.md) has a CLI and `goodwe-mqtt`, a service
   that does the same from any Linux board on the inverter's USB port. It proved the shared
   libraries first and stays useful for experiments.

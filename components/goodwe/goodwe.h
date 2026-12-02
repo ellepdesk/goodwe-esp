@@ -84,6 +84,12 @@ protected:
     // A hung SET_REPORT can't be cancelled; see src/usb/main.cpp.
     static constexpr uint32_t kWriteFailRebootMs = 60000;
     static constexpr uint32_t kMinUptimeMs = 600000;
+    // No inverter enumerated for this long: reset the chip (see chip_reset). After
+    // kNoDeviceResetTries resets in a row without a device, retry only hourly, so an
+    // unplugged inverter doesn't keep the ESP in a reset loop.
+    static constexpr uint32_t kNoDeviceResetMs = 600000;
+    static constexpr uint32_t kNoDeviceRetryMs = 3600000;
+    static constexpr int kNoDeviceResetTries = 3;
 
     void open_port();
     void send(const uint8_t* frame, size_t len);
@@ -94,6 +100,7 @@ protected:
     void publish(TextId id, const std::string& value);
     void expire();
     void publish_registered(bool registered);
+    [[noreturn]] void chip_reset(const char* why);
 
     uint8_t address_ = 0x11;
     uint32_t poll_ms_ = 10000;
@@ -105,6 +112,7 @@ protected:
     uint32_t last_info_ = 0;
     bool live_ = false;  // live sensors hold values
     uint32_t write_failing_since_ = 0;
+    uint32_t unconnected_since_ = 0;
 
     sensor::Sensor* sensors_[size_t(SensorId::COUNT)] = {};
     text_sensor::TextSensor* texts_[size_t(TextId::COUNT)] = {};
