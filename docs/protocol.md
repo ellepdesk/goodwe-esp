@@ -186,9 +186,10 @@ lost; the second goes through. How long it stays deaf varies: recoveries took 4â
 `aa55::Master` retries a missed poll at once and re-registers after two misses in a row.
 A drop still costs ~20â€“40 s of data, because the inverter answers nothing for that long.
 
-Update 2026-12-02: the drops stop when the LCD setting "Set Protocol" is changed from
-"WebServer" to "Monitor Device" (see the README, Hardware). The periodic restart looks like
-the WebServer path, not the USB port.
+Update 2026-12-04: with the LCD setting "Set Protocol" on "Monitor Device" instead of
+"WebServer" (see the README, Hardware) the 30.5 min cycle is gone. The inverter still goes
+deaf two or three times a day, for longer than 60 s, so the ESP resets its chip and
+re-registers within seconds (2026-12-03: 12:42; 2026-12-04: 11:50, 13:08).
 
 ## Firmware updater (not traced)
 

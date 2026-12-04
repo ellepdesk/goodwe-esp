@@ -50,7 +50,7 @@ pio test -e native     # library tests, including the bridge against a simulated
   interface and use of the display", "Set protocol"; the manual calls it a service
   setting.) With "WebServer" the inverter dropped the USB registration every ~30.5 min
   and went deaf for 20–40 s each time (see [docs/protocol.md](docs/protocol.md), "Dropped
-  registration"); after the change on 2026-12-02 the drops stopped.
+  registration"). After the change on 2026-12-02 the 30-min cycle stopped; the inverter still goes deaf two or three times a day (and at night), and the ESP then recovers by a chip reset within 1–10 min.
 
 The inverter's USB port is a HID device `0084:0041`: full speed, one interface, a single
 interrupt IN endpoint `0x81` (32-byte packets) and no OUT endpoint, so frames go out as
